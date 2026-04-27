@@ -8,14 +8,14 @@ param(
     [string[]]$ExtraArgs
 )
 
-$argsList = @(".\requests-reclameAqui.py", "--company", $Company)
+$argsList = @("-Company", $Company)
 
 if ($Scan) {
-    $argsList += "--scan"
+    $argsList += "-Scan"
 }
 
 if ($ExtraArgs) {
     $argsList += $ExtraArgs
 }
 
-python @argsList
+& "$PSScriptRoot\scripts\run.ps1" @argsList

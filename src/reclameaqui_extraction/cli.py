@@ -252,6 +252,85 @@ def fetch_company_categories(
     return []
 
 
+def _build_id_name_map(items: List[dict]) -> Dict[str, str]:
+    mapping: Dict[str, str] = {}
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        item_id = str(item.get("id") or "").strip()
+        item_name = str(item.get("name") or "").strip()
+        if item_id and item_name:
+            mapping[item_id] = item_name
+    return mapping
+
+
+def fetch_company_taxonomy_maps(
+    session: requests.Session,
+    company_id: str,
+    retries: int,
+    retry_wait: float,
+    retry_wait_429: float,
+    transport: str,
+) -> Dict[str, Dict[str, str]]:
+    url = BASE_MAIN_PROBLEMS_API.format(company_id=company_id)
+
+    for attempt in range(1, retries + 1):
+        try:
+            wait_for_rate_limit_slot(session)
+
+            if transport == "curl":
+                payload = fetch_page_with_curl(
+                    url=url,
+                    params={},
+                    headers=dict(session.headers),
+                    timeout=session.request_timeout,
+                )
+            else:
+                response = session.get(url, timeout=session.request_timeout)
+                response.raise_for_status()
+                payload = response.json()
+
+            if isinstance(payload, list) and payload:
+                root = payload[0]
+            elif isinstance(payload, dict):
+                root = payload
+            else:
+                return {"category": {}, "problemType": {}, "productType": {}}
+
+            complain_result = root.get("complainResult", {}) or {}
+            complains_block = complain_result.get("complains", {}) or {}
+            categories = complains_block.get("categories", []) or []
+            problems = complains_block.get("problems", []) or []
+            products = complains_block.get("products", []) or []
+
+            return {
+                "category": _build_id_name_map(categories),
+                "problemType": _build_id_name_map(problems),
+                "productType": _build_id_name_map(products),
+            }
+        except requests.RequestException as exc:
+            status_code = None
+            if getattr(exc, "response", None) is not None:
+                status_code = exc.response.status_code
+
+            if attempt == retries:
+                return {"category": {}, "problemType": {}, "productType": {}}
+
+            base_wait = retry_wait_429 if status_code == 429 else retry_wait
+            backoff = base_wait * (2 ** (attempt - 1)) + random.uniform(0, 0.5)
+            time.sleep(backoff)
+        except RuntimeError as exc:
+            message = str(exc)
+            is_429 = "HTTP 429" in message or "429" in message
+            if attempt == retries:
+                return {"category": {}, "problemType": {}, "productType": {}}
+            base_wait = retry_wait_429 if is_429 else retry_wait
+            backoff = base_wait * (2 ** (attempt - 1)) + random.uniform(0, 0.5)
+            time.sleep(backoff)
+
+    return {"category": {}, "problemType": {}, "productType": {}}
+
+
 def normalize_company_text(value: str) -> str:
     value = (value or "").strip().lower()
     value = unicodedata.normalize("NFKD", value)
@@ -458,6 +537,9 @@ def collect_company_complains(
     shared_csv_path: Optional[Path] = None,
     shared_csv_seen_keys: Optional[Set[str]] = None,
     shared_csv_lock: Optional[threading.Lock] = None,
+    category_name_map: Optional[Dict[str, str]] = None,
+    problem_name_map: Optional[Dict[str, str]] = None,
+    product_name_map: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     jsonl_path = output_dir / f"{base_name}.jsonl"
     csv_path = shared_csv_path if shared_csv_path else (output_dir / f"{base_name}.csv")
@@ -531,6 +613,9 @@ def collect_company_complains(
                 first_write=first_csv_write,
                 seen_keys=shared_csv_seen_keys,
                 lock=shared_csv_lock,
+                category_name_map=category_name_map,
+                problem_name_map=problem_name_map,
+                product_name_map=product_name_map,
             )
             first_csv_write = False
             csv_written_items += written
@@ -631,7 +716,18 @@ def fetch_page_with_curl(
             continue
         command.extend(["-H", f"{key}: {value}"])
 
-    result = subprocess.run(command, capture_output=True, text=False)
+    process_timeout = max(int(timeout), 1) + 5
+    try:
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=False,
+            timeout=process_timeout,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(
+            f"curl excedeu o timeout ({process_timeout}s) para url={full_url}"
+        ) from exc
 
     stderr_bytes = result.stderr or b""
     stdout_bytes = result.stdout or b""
@@ -738,6 +834,21 @@ def run(args: argparse.Namespace) -> None:
         aliases=aliases,
     )
 
+    taxonomy_maps = fetch_company_taxonomy_maps(
+        session=session,
+        company_id=company_id,
+        retries=args.retries,
+        retry_wait=args.retry_wait,
+        retry_wait_429=args.retry_wait_429,
+        transport=transport,
+    )
+    print(
+        "[info] de-para carregado "
+        f"categorias={len(taxonomy_maps.get('category', {}))} "
+        f"problemas={len(taxonomy_maps.get('problemType', {}))} "
+        f"produtos={len(taxonomy_maps.get('productType', {}))}"
+    )
+
     if args.scan_categories:
         categories = fetch_company_categories(
             session=session,
@@ -817,6 +928,9 @@ def run(args: argparse.Namespace) -> None:
                     shared_csv_path=shared_csv_path if args.export_csv else None,
                     shared_csv_seen_keys=shared_csv_seen_keys if args.export_csv else None,
                     shared_csv_lock=shared_csv_lock if args.export_csv else None,
+                    category_name_map=taxonomy_maps.get("category"),
+                    problem_name_map=taxonomy_maps.get("problemType"),
+                    product_name_map=taxonomy_maps.get("productType"),
                 )
 
                 return result
@@ -866,6 +980,9 @@ def run(args: argparse.Namespace) -> None:
         base_name=base_name,
         merged_headers=merged_headers,
         cookie=cookie,
+        category_name_map=taxonomy_maps.get("category"),
+        problem_name_map=taxonomy_maps.get("problemType"),
+        product_name_map=taxonomy_maps.get("productType"),
     )
 
 
