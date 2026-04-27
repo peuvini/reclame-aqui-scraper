@@ -22,7 +22,7 @@ from .services import storage as storage_service
 
 BASE_API = (
     "https://iosearch.reclameaqui.com.br/raichu-io-site-search-v1/"
-    "query/companyComplains/{page}/{page_size}"
+    "query/companyComplains/{page_size}/{page}"
 )
 
 BASE_MAIN_PROBLEMS_API = (
@@ -138,19 +138,19 @@ def fetch_page(
 
             if status_code == 403 and attempt == retries:
                 raise RuntimeError(
-                    "A API retornou 403 (forbidden). Possivel protecao anti-bot. "
-                    "Tente passar --cookie e --referer capturados do navegador."
+                    "The API returned 403 (forbidden). Possible anti-bot protection. "
+                    "Try passing --cookie and --referer captured from your browser."
                 ) from exc
 
             if attempt == retries:
                 raise RuntimeError(
-                    f"Falha ao buscar pagina {page} apos {retries} tentativas"
+                    f"Failed to fetch page {page} after {retries} attempts"
                 ) from exc
             base_wait = retry_wait_429 if status_code == 429 else retry_wait
             backoff = base_wait * (2 ** (attempt - 1)) + random.uniform(0, 0.5)
             print(
-                f"[warn] pagina={page} tentativa={attempt}/{retries} erro={exc} "
-                f"novo_retry_em={backoff:.2f}s"
+                f"[warn] page={page} attempt={attempt}/{retries} error={exc} "
+                f"retry_in={backoff:.2f}s"
             )
             time.sleep(backoff)
         except RuntimeError as exc:
@@ -160,20 +160,20 @@ def fetch_page(
 
             if is_403 and attempt == retries:
                 raise RuntimeError(
-                    "A API retornou 403 (forbidden). Possivel protecao anti-bot. "
-                    "Tente renovar o cURL/cookies e usar --transport curl."
+                    "The API returned 403 (forbidden). Possible anti-bot protection. "
+                    "Try renewing cURL/cookies and using --transport curl."
                 ) from exc
 
             if attempt == retries:
                 raise RuntimeError(
-                    f"Falha ao buscar pagina {page} apos {retries} tentativas"
+                    f"Failed to fetch page {page} after {retries} attempts"
                 ) from exc
 
             base_wait = retry_wait_429 if is_429 else retry_wait
             backoff = base_wait * (2 ** (attempt - 1)) + random.uniform(0, 0.5)
             print(
-                f"[warn] pagina={page} tentativa={attempt}/{retries} erro={message} "
-                f"novo_retry_em={backoff:.2f}s"
+                f"[warn] page={page} attempt={attempt}/{retries} error={message} "
+                f"retry_in={backoff:.2f}s"
             )
             time.sleep(backoff)
 
@@ -224,13 +224,13 @@ def fetch_company_categories(
 
             if attempt == retries:
                 raise RuntimeError(
-                    f"Falha ao buscar categorias da empresa {company_id}"
+                    f"Failed to fetch categories for company {company_id}"
                 ) from exc
             base_wait = retry_wait_429 if status_code == 429 else retry_wait
             backoff = base_wait * (2 ** (attempt - 1)) + random.uniform(0, 0.5)
             print(
-                f"[warn] categorias tentativa={attempt}/{retries} erro={exc} "
-                f"novo_retry_em={backoff:.2f}s"
+                f"[warn] categories attempt={attempt}/{retries} error={exc} "
+                f"retry_in={backoff:.2f}s"
             )
             time.sleep(backoff)
         except RuntimeError as exc:
@@ -239,13 +239,13 @@ def fetch_company_categories(
 
             if attempt == retries:
                 raise RuntimeError(
-                    f"Falha ao buscar categorias da empresa {company_id}"
+                    f"Failed to fetch categories for company {company_id}"
                 ) from exc
             base_wait = retry_wait_429 if is_429 else retry_wait
             backoff = base_wait * (2 ** (attempt - 1)) + random.uniform(0, 0.5)
             print(
-                f"[warn] categorias tentativa={attempt}/{retries} erro={exc} "
-                f"novo_retry_em={backoff:.2f}s"
+                f"[warn] categories attempt={attempt}/{retries} error={exc} "
+                f"retry_in={backoff:.2f}s"
             )
             time.sleep(backoff)
 
@@ -484,7 +484,7 @@ def resolve_company_id(
         alias_key = normalize_company_text(company_input)
         alias_id = aliases.get(alias_key)
         if alias_id:
-            print(f"[info] company resolvida por alias: '{company_input}' -> {alias_id}")
+            print(f"[info] company resolved by alias: '{company_input}' -> {alias_id}")
             return alias_id
 
     probe_params = dict(extra_params)
@@ -504,7 +504,7 @@ def resolve_company_id(
 
     resolved = extract_company_id_from_root(root)
     if resolved:
-        print(f"[info] company resolvida: '{company_input}' -> {resolved}")
+        print(f"[info] company resolved: '{company_input}' -> {resolved}")
         return resolved
 
     resolved = search_company_id_by_name(
@@ -516,14 +516,14 @@ def resolve_company_id(
         transport=transport,
     )
     if resolved:
-        print(f"[info] company resolvida por busca: '{company_input}' -> {resolved}")
+        print(f"[info] company resolved by search: '{company_input}' -> {resolved}")
         return resolved
 
-    print(f"[warn] nao foi possivel resolver id para '{company_input}'. usando valor informado.")
+    print(f"[warn] could not resolve company id for '{company_input}'. using provided value.")
     return company_input
 
 
-def collect_company_complains(
+def collect_company_complaints(
     session: requests.Session,
     args: argparse.Namespace,
     company_id: str,
@@ -567,7 +567,7 @@ def collect_company_complains(
         )
 
     print(
-        f"[info] iniciando coleta company={company_id} start={args.start_page} "
+        f"[info] starting collection company={company_id} start={args.start_page} "
         f"max_pages={args.max_pages} page_size={args.page_size} "
         f"cursor_mode={args.cursor_mode} cursor_step={step}{category_label}"
     )
@@ -592,12 +592,12 @@ def collect_company_complains(
         if not items:
             consecutive_empty_pages += 1
             print(
-                f"[warn] pagina={page} sem registros. "
-                f"vazias_consecutivas={consecutive_empty_pages}/{args.empty_tolerance}"
+                f"[warn] page={page} returned no records. "
+                f"empty_pages_in_a_row={consecutive_empty_pages}/{args.empty_tolerance}"
             )
             if consecutive_empty_pages >= args.empty_tolerance:
                 stop_reason = "empty_page_tolerance"
-                print("[info] limite de paginas vazias atingido. encerrando.")
+                print("[info] empty page tolerance reached. stopping.")
                 break
             time.sleep(args.sleep)
             continue
@@ -624,7 +624,7 @@ def collect_company_complains(
         pages_processed += 1
         total_items += len(items)
         print(
-            f"[ok] pagina={page} coletados={len(items)} total={total_items}"
+            f"[ok] page={page} collected={len(items)} total={total_items}"
         )
 
         time.sleep(args.sleep)
@@ -682,7 +682,7 @@ def collect_company_complains(
     if args.save_meta:
         meta_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    print("[done] coleta finalizada")
+    print("[done] collection finished")
     if args.save_jsonl:
         print(f"[done] jsonl: {jsonl_path}")
     if args.export_csv:
@@ -726,7 +726,7 @@ def fetch_page_with_curl(
         )
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError(
-            f"curl excedeu o timeout ({process_timeout}s) para url={full_url}"
+            f"curl exceeded timeout ({process_timeout}s) for url={full_url}"
         ) from exc
 
     stderr_bytes = result.stderr or b""
@@ -734,7 +734,7 @@ def fetch_page_with_curl(
 
     if result.returncode != 0:
         stderr = stderr_bytes.decode("utf-8", errors="replace").strip()
-        raise RuntimeError(f"curl falhou (exit={result.returncode}): {stderr}")
+        raise RuntimeError(f"curl failed (exit={result.returncode}): {stderr}")
 
     raw = stdout_bytes.decode("utf-8", errors="replace").strip()
     if not raw:
@@ -744,7 +744,7 @@ def fetch_page_with_curl(
         return json.loads(raw)
     except json.JSONDecodeError as exc:
         snippet = raw[:200].replace("\n", " ")
-        raise RuntimeError(f"Resposta invalida da API via curl: {snippet}") from exc
+        raise RuntimeError(f"Invalid API response via curl: {snippet}") from exc
 
 
 def run(args: argparse.Namespace) -> None:
@@ -755,7 +755,7 @@ def run(args: argparse.Namespace) -> None:
         default_curl_file = Path("examples/curl.txt")
         if default_curl_file.exists():
             args.curl_file = str(default_curl_file)
-            print(f"[info] usando curl-file padrao: {default_curl_file}")
+            print(f"[info] using default curl-file: {default_curl_file}")
 
     extra_params = parsing_service.parse_key_value(args.param)
     extra_headers = parsing_service.parse_key_value(args.header)
@@ -766,21 +766,21 @@ def run(args: argparse.Namespace) -> None:
 
     if args.curl_file and args.transport == "requests":
         transport = "curl"
-        print("[info] --curl-file detectado: trocando transporte para curl")
+        print("[info] --curl-file detected: switching transport to curl")
 
     curl_headers: Dict[str, str] = {}
     curl_url = ""
     if args.curl_file:
         curl_headers, curl_url = parsing_service.load_headers_from_curl_file(args.curl_file)
 
-    curl_cursor, curl_page_size, curl_query = parsing_service.parse_company_complains_url(curl_url)
+    curl_cursor, curl_page_size, curl_query = parsing_service.parse_company_complaints_url(curl_url)
     if curl_page_size and args.page_size == 10 and curl_page_size != args.page_size:
         args.page_size = curl_page_size
-        print(f"[info] page_size ajustado do cURL: {args.page_size}")
+        print(f"[info] page_size adjusted from cURL: {args.page_size}")
 
     if curl_cursor and args.use_curl_cursor and args.start_page == 1:
         args.start_page = curl_cursor
-        print(f"[info] start_page ajustado do cURL: {args.start_page}")
+        print(f"[info] start_page adjusted from cURL: {args.start_page}")
 
     if curl_query:
         for key, value in curl_query.items():
@@ -808,9 +808,9 @@ def run(args: argparse.Namespace) -> None:
     if curl_url:
         try:
             host = urlparse(curl_url).netloc
-            print(f"[info] headers carregados de curl-file para host={host}")
+            print(f"[info] headers loaded from curl-file for host={host}")
         except Exception:
-            print("[info] headers carregados de curl-file")
+            print("[info] headers loaded from curl-file")
 
     session = build_session(
         timeout=args.timeout,
@@ -843,10 +843,10 @@ def run(args: argparse.Namespace) -> None:
         transport=transport,
     )
     print(
-        "[info] de-para carregado "
-        f"categorias={len(taxonomy_maps.get('category', {}))} "
-        f"problemas={len(taxonomy_maps.get('problemType', {}))} "
-        f"produtos={len(taxonomy_maps.get('productType', {}))}"
+        "[info] taxonomy mappings loaded "
+        f"categories={len(taxonomy_maps.get('category', {}))} "
+        f"problems={len(taxonomy_maps.get('problemType', {}))} "
+        f"products={len(taxonomy_maps.get('productType', {}))}"
     )
 
     if args.scan_categories:
@@ -860,18 +860,18 @@ def run(args: argparse.Namespace) -> None:
         )
 
         if not categories:
-            print("[warn] nenhuma categoria encontrada. executando coleta padrao.")
+            print("[warn] no categories found. running default collection.")
             args.scan_categories = False
         else:
-            print(f"[info] categorias encontradas: {len(categories)}")
+            print(f"[info] categories found: {len(categories)}")
             shared_csv_path = output_dir / f"reclameaqui_company_{args.company}_categories.csv"
             shared_csv_seen_keys = storage_service.load_existing_csv_keys(shared_csv_path)
             shared_csv_lock = threading.Lock()
             if args.export_csv:
                 storage_service.ensure_csv_with_header(shared_csv_path)
             print(
-                f"[info] csv consolidado: {shared_csv_path} "
-                f"registros_existentes={len(shared_csv_seen_keys)}"
+                f"[info] consolidated csv: {shared_csv_path} "
+                f"existing_records={len(shared_csv_seen_keys)}"
             )
             run_summary: Dict[str, Any] = {
                 "company": args.company,
@@ -887,7 +887,7 @@ def run(args: argparse.Namespace) -> None:
 
             workers = max(1, args.category_workers)
             print(
-                f"[info] scan de categorias com threads={workers} "
+                f"[info] category scan with threads={workers} "
                 f"request_min_interval={args.request_min_interval}s"
             )
 
@@ -903,10 +903,10 @@ def run(args: argparse.Namespace) -> None:
                 category_params = dict(extra_params)
                 category_params["category"] = category_id
 
-                category_name = str(category.get("name") or "sem_nome")
+                category_name = str(category.get("name") or "unnamed")
                 print(
-                    f"[info] categoria {index}/{len(categories)} "
-                    f"id={category_id} nome={category_name}"
+                    f"[info] category {index}/{len(categories)} "
+                    f"id={category_id} name={category_name}"
                 )
 
                 base_name = (
@@ -914,7 +914,7 @@ def run(args: argparse.Namespace) -> None:
                     f"_p{args.start_page}_{ts}"
                 )
 
-                result = collect_company_complains(
+                result = collect_company_complaints(
                     session=session,
                     args=args,
                     company_id=company_id,
@@ -946,7 +946,7 @@ def run(args: argparse.Namespace) -> None:
                     try:
                         result = future.result()
                     except Exception as exc:
-                        print(f"[warn] categoria index={index} falhou: {exc}")
+                        print(f"[warn] category index={index} failed: {exc}")
                         run_summary["runs"].append(
                             {
                                 "category_index": index,
@@ -966,11 +966,11 @@ def run(args: argparse.Namespace) -> None:
                     json.dumps(run_summary, ensure_ascii=False, indent=2),
                     encoding="utf-8",
                 )
-                print(f"[done] resumo scan categorias: {summary_path}")
+                print(f"[done] category scan summary: {summary_path}")
             return
 
     base_name = f"reclameaqui_company_{args.company}_p{args.start_page}_{ts}"
-    collect_company_complains(
+    collect_company_complaints(
         session=session,
         args=args,
         company_id=company_id,
@@ -988,37 +988,37 @@ def run(args: argparse.Namespace) -> None:
 
 def get_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="RPA de extracao do Reclame Aqui via endpoint HTTP (sem Selenium)."
+        description="Reclame Aqui extraction via HTTP endpoint (no Selenium)."
     )
-    parser.add_argument("--company", required=True, help="ID ou nome da empresa (ex: 928)")
-    parser.add_argument("--start-page", type=int, default=1, help="Pagina inicial")
-    parser.add_argument("--page-size", type=int, default=10, help="Itens por pagina")
-    parser.add_argument("--max-pages", type=int, default=500, help="Limite de paginas")
-    parser.add_argument("--sleep", type=float, default=0.6, help="Espera entre requisicoes")
-    parser.add_argument("--timeout", type=int, default=30, help="Timeout por requisicao")
-    parser.add_argument("--retries", type=int, default=4, help="Tentativas por pagina")
+    parser.add_argument("--company", required=True, help="Company ID or name (e.g. 928)")
+    parser.add_argument("--start-page", type=int, default=1, help="Starting page")
+    parser.add_argument("--page-size", type=int, default=10, help="Items per page")
+    parser.add_argument("--max-pages", type=int, default=500, help="Page limit")
+    parser.add_argument("--sleep", type=float, default=0.6, help="Delay between requests")
+    parser.add_argument("--timeout", type=int, default=30, help="Timeout per request")
+    parser.add_argument("--retries", type=int, default=4, help="Retry attempts per page")
     parser.add_argument(
         "--retry-wait",
         type=float,
         default=1.0,
-        help="Base do backoff exponencial em segundos",
+        help="Base exponential backoff in seconds",
     )
     parser.add_argument(
         "--retry-wait-429",
         type=float,
         default=4.0,
-        help="Base do backoff exponencial para erro 429",
+        help="Base exponential backoff for 429 errors",
     )
     parser.add_argument(
         "--request-min-interval",
         type=float,
         default=0.25,
-        help="Intervalo minimo global entre requests (segundos)",
+        help="Global minimum interval between requests (seconds)",
     )
     parser.add_argument(
         "--output-dir",
         default="data",
-        help="Pasta de saida (jsonl/csv/meta)",
+        help="Output folder (jsonl/csv/meta)",
     )
     parser.add_argument(
         "--referer",
@@ -1033,95 +1033,95 @@ def get_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--cookie",
         default="",
-        help="Cookies do navegador para contornar bloqueio (opcional)",
+        help="Browser cookies to bypass blocking (optional)",
     )
     parser.add_argument(
         "--export-csv",
         action=argparse.BooleanOptionalAction,
         default=True,
-        help="Gera CSV resumido (padrao: ligado)",
+        help="Generate summary CSV (default: on)",
     )
     parser.add_argument(
         "--save-jsonl",
         action=argparse.BooleanOptionalAction,
         default=False,
-        help="Salva arquivo JSONL (padrao: desligado)",
+        help="Save JSONL file (default: off)",
     )
     parser.add_argument(
         "--save-meta",
         action=argparse.BooleanOptionalAction,
         default=False,
-        help="Salva arquivo META JSON (padrao: desligado)",
+        help="Save META JSON file (default: off)",
     )
     parser.add_argument(
         "--param",
         action="append",
         default=[],
         metavar="CHAVE=VALOR",
-        help="Parametro extra para query string. Pode repetir.",
+        help="Extra query string parameter. Can be repeated.",
     )
     parser.add_argument(
         "--header",
         action="append",
         default=[],
         metavar="CHAVE=VALOR",
-        help="Header HTTP extra. Pode repetir.",
+        help="Extra HTTP header. Can be repeated.",
     )
     parser.add_argument(
         "--curl-file",
         default="",
         help=(
-            "Arquivo com comando cURL copiado do navegador (Copy as cURL). "
-            "Headers e cookie sao extraidos automaticamente."
+            "File with cURL command copied from browser (Copy as cURL). "
+            "Headers and cookie are extracted automatically."
         ),
     )
     parser.add_argument(
         "--transport",
         choices=["requests", "curl"],
         default="requests",
-        help="Motor HTTP para coleta",
+        help="HTTP transport engine",
     )
     parser.add_argument(
         "--cursor-mode",
         choices=["offset", "page"],
         default="page",
-        help="Interpretacao do primeiro parametro da URL (padrao: page)",
+        help="Interpretation of URL second parameter (default: page)",
     )
     parser.add_argument(
         "--cursor-step",
         type=int,
         default=0,
         help=(
-            "Incremento manual do primeiro parametro da URL a cada pagina. "
-            "0 = automatico"
+            "Manual increment for URL second parameter on each page. "
+            "0 = automatic"
         ),
     )
     parser.add_argument(
         "--empty-tolerance",
         type=int,
         default=3,
-        help="Quantidade de paginas vazias consecutivas antes de parar",
+        help="Consecutive empty pages before stopping",
     )
     parser.add_argument(
         "--use-curl-cursor",
         action="store_true",
-        help="Usa o cursor do cURL para ajustar automaticamente o --start-page",
+        help="Use cURL cursor to automatically adjust --start-page",
     )
     parser.add_argument(
         "--scan-categories",
         action="store_true",
-        help="Faz varredura em todas as categorias da empresa",
+        help="Scan all company categories",
     )
     parser.add_argument(
         "--scan",
         action="store_true",
-        help="Alias de --scan-categories",
+        help="Alias for --scan-categories",
     )
     parser.add_argument(
         "--category-workers",
         type=int,
         default=2,
-        help="Numero de threads para varredura de categorias",
+        help="Number of threads for category scan",
     )
     return parser
 

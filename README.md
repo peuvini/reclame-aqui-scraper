@@ -1,120 +1,120 @@
 # Reclame Aqui Extraction (HTTP)
 
-Coletor HTTP para extração de reclamações do Reclame Aqui sem Selenium, com foco em execução simples via PowerShell, retries automáticos, suporte a `Copy as cURL` e exportação em CSV/JSONL.
+HTTP-based data extractor for Reclame Aqui complaints, built without Selenium. It is designed for simple PowerShell execution, resilient retries, optional `Copy as cURL` support, and CSV/JSONL export.
 
-## O que este projeto resolve
+## What this project does
 
-- Coleta reclamações por empresa via endpoint HTTP (`companyComplains`).
-- Aceita `--company` como ID numérico ou nome (com tentativa de resolução automática).
-- Faz varredura por categorias (`--scan`) e consolida tudo em um CSV único.
-- Aplica deduplicação por chave (`id`, fallback `legacyId` ou `url`).
-- Suporta transporte via `requests` ou `curl` (incluindo headers/cookies de navegador).
+- Collects complaints by company using the `companyComplains` endpoint.
+- Accepts `--company` as numeric ID or name (with automatic ID resolution).
+- Scans all company categories with `--scan` and consolidates into one CSV.
+- Deduplicates records by `id` (fallback: `legacyId` or `url`).
+- Supports both `requests` and `curl` transports.
 
-## Requisitos
+## Requirements
 
 - Python 3.10+
-- Windows PowerShell (exemplos e script auxiliar)
-- `curl.exe` no PATH (necessário ao usar `--curl-file` ou `--transport curl`)
+- Windows PowerShell (examples and helper scripts are PowerShell-first)
+- `curl.exe` available in PATH (required for `--curl-file` or `--transport curl`)
 
-## Instalação
+## Installation
 
 ```powershell
-# dentro da pasta do repositório
+# from the repository root
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-## Execução rápida
+## Quick start
 
-Via script PowerShell:
+Run with the PowerShell wrapper:
 
 ```powershell
 .\run.ps1 -Company 928
 ```
 
-Varredura por categorias:
+Run category scan:
 
 ```powershell
 .\run.ps1 -Company 928 -Scan
 ```
 
-Via Python diretamente:
+Run directly with Python:
 
 ```powershell
 python .\requests-reclameAqui.py --company 928
 python .\requests-reclameAqui.py --company 928 --scan
 ```
 
-O atalho da raiz (`run.ps1`) redireciona para `scripts/run.ps1`, deixando a organização mais clara sem quebrar compatibilidade.
+Note: root `run.ps1` is a compatibility wrapper that forwards to `scripts/run.ps1`.
 
-## Como usar `Copy as cURL` do navegador
+## Using browser `Copy as cURL`
 
-1. Abra o DevTools, copie a request do endpoint como cURL.
-2. Salve em um arquivo local (ex.: `examples/curl.local.txt`).
-3. Rode:
+1. Open DevTools and copy the request as cURL.
+2. Save it to a local file (for example: `examples/curl.local.txt`).
+3. Run:
 
 ```powershell
 python .\requests-reclameAqui.py --company 928 --curl-file examples\curl.local.txt
 ```
 
-Notas:
-- Se `examples/curl.txt` existir, ele é usado automaticamente como padrão.
-- Quando `--curl-file` é informado e `--transport` está em `requests`, a CLI troca automaticamente para `curl`.
+Notes:
+- If `examples/curl.txt` exists, it is used automatically as default.
+- If `--curl-file` is present and `--transport` is `requests`, transport is auto-switched to `curl`.
 
-## Comportamento padrão da coleta
+## Default runtime behavior
 
 - `--transport requests`
 - `--page-size 10`
 - `--start-page 1`
 - `--max-pages 500`
 - `--cursor-mode page`
-- `--export-csv` ligado
-- `--save-jsonl` desligado
-- `--save-meta` desligado
+- `--export-csv` enabled
+- `--save-jsonl` disabled
+- `--save-meta` disabled
 
-## Parâmetros mais importantes
+## Key CLI options
 
-- `--company`: ID ou nome da empresa.
-- `--scan` / `--scan-categories`: varredura por categorias da empresa.
-- `--category-workers`: quantidade de threads no scan (padrão: `2`).
-- `--export-csv` / `--no-export-csv`: liga/desliga geração de CSV.
-- `--save-jsonl`: salva todas as reclamações em JSONL.
-- `--save-meta`: salva metadados da execução (`.meta.json`).
-- `--page-size`, `--start-page`, `--max-pages`: paginação.
-- `--cursor-mode` (`page` ou `offset`) e `--cursor-step`: controle do cursor da URL.
-- `--empty-tolerance`: quantidade de páginas vazias consecutivas antes de parar.
-- `--timeout`: timeout base por request.
-- `--retries`, `--retry-wait`, `--retry-wait-429`: política de retry/backoff.
-- `--request-min-interval`: intervalo mínimo global entre requests.
-- `--header CHAVE=VALOR`, `--param CHAVE=VALOR`: customizações extras.
-- `--referer`, `--accept-language`, `--cookie`: headers explícitos.
-- `--use-curl-cursor`: reaproveita cursor do cURL para ajustar `--start-page`.
+- `--company`: company ID or name.
+- `--scan` / `--scan-categories`: scan all categories for the company.
+- `--category-workers`: worker threads used in scan mode (default: `2`).
+- `--export-csv` / `--no-export-csv`: enable/disable CSV output.
+- `--save-jsonl`: save raw complaints in JSONL.
+- `--save-meta`: save execution metadata (`.meta.json`).
+- `--page-size`, `--start-page`, `--max-pages`: paging controls.
+- `--cursor-mode` (`page` or `offset`) and `--cursor-step`: URL cursor strategy.
+- `--empty-tolerance`: consecutive empty pages before stopping.
+- `--timeout`: per-request timeout base.
+- `--retries`, `--retry-wait`, `--retry-wait-429`: retry/backoff policy.
+- `--request-min-interval`: global minimum interval between requests.
+- `--header KEY=VALUE`, `--param KEY=VALUE`: extra headers/query params.
+- `--referer`, `--accept-language`, `--cookie`: explicit request headers.
+- `--use-curl-cursor`: use cURL URL cursor to auto-adjust `--start-page`.
 
-## Saídas geradas
+## Outputs
 
-Arquivos ficam em `data/` (ou em `--output-dir`):
+Files are written to `data/` (or the folder configured by `--output-dir`):
 
-- Coleta simples: `reclameaqui_company_<company>_p<start>_<timestamp>.csv`
-- Scan por categorias: `reclameaqui_company_<company>_categories.csv`
-- Opcionais: `*.jsonl` e `*.meta.json`
+- Single run: `reclameaqui_company_<company>_p<start>_<timestamp>.csv`
+- Category scan: `reclameaqui_company_<company>_categories.csv`
+- Optional: `*.jsonl` and `*.meta.json`
 
-Colunas principais do CSV:
+Main CSV columns:
 
 - `id`, `created`, `companyName`, `status`, `solved`, `hasReply`, `title`
-- `data` (texto da reclamação vindo de `descriptionMasked`)
-- `category`, `problemType`, `producType` (com mapeamento de códigos quando disponível)
+- `data` (complaint text from `descriptionMasked`)
+- `category`, `problemType`, `producType` (mapped to names when taxonomy is available)
 
-## Resolução de empresa por nome
+## Company name resolution
 
-Quando `--company` não é numérico, a CLI tenta:
+When `--company` is not numeric, the CLI tries this sequence:
 
-1. Resolver por alias local em `config/company_aliases.json`.
-2. Extrair ID via resposta do endpoint de reclamações.
-3. Buscar por nome via endpoint `mainSearch`.
+1. Resolve by local alias in `config/company_aliases.json`.
+2. Resolve from `companyComplains` response payload.
+3. Resolve by search via `mainSearch` endpoint.
 
-Exemplo de alias:
+Alias example:
 
 ```json
 {
@@ -122,37 +122,33 @@ Exemplo de alias:
 }
 ```
 
-## Estrutura do projeto
+## Project structure
 
-- `requests-reclameAqui.py`: entrypoint principal.
-- `run.ps1`: atalho compatível (wrapper para `scripts/run.ps1`).
-- `scripts/run.ps1`: script principal de execução em PowerShell.
-- `src/reclameaqui_extraction/cli.py`: orquestração de coleta, retries e scan.
-- `src/reclameaqui_extraction/services/parsing.py`: parsing de cURL/params/headers.
-- `src/reclameaqui_extraction/services/storage.py`: escrita JSONL/CSV e deduplicação.
-- `config/company_aliases.json`: aliases opcionais de empresa.
-- `examples/curl.txt`: exemplo de cURL (referência).
-- `requirements.txt`: dependências Python do projeto.
+- `requests-reclameAqui.py`: main entrypoint.
+- `run.ps1`: compatibility wrapper to `scripts/run.ps1`.
+- `scripts/run.ps1`: main PowerShell execution script.
+- `src/reclameaqui_extraction/cli.py`: orchestration, retries, pagination, scanning.
+- `src/reclameaqui_extraction/services/parsing.py`: cURL, URL, header, and argument parsing.
+- `src/reclameaqui_extraction/services/storage.py`: JSONL/CSV writing and deduplication.
+- `config/company_aliases.json`: optional company aliases.
+- `examples/curl.txt`: sanitized cURL example.
+- `requirements.txt`: Python dependencies.
 
 ## Troubleshooting
 
 - `403 Forbidden`
-  - Gere novo `Copy as cURL` no navegador e use `--curl-file`.
-  - Atualize cookie/sessão e confirme `Referer`.
+  - Generate a fresh `Copy as cURL` and pass `--curl-file`.
+  - Refresh browser cookies/session and verify `Referer`.
 - `429 Too Many Requests`
-  - Aumente `--request-min-interval`.
-  - Reduza `--category-workers` no modo scan.
-- Coleta para cedo com páginas vazias
-  - Ajuste `--empty-tolerance` e valide filtros em `--param`.
-- Timeout no modo `curl`
-  - Aumente `--timeout` e valide conectividade/rede.
+  - Increase `--request-min-interval`.
+  - Reduce `--category-workers` in scan mode.
+- Stops too early due to empty pages
+  - Increase `--empty-tolerance`.
+  - Validate your filters in `--param`.
+- Timeout in `curl` mode
+  - Increase `--timeout`.
+  - Validate connectivity/network and endpoint availability.
 
-## Segurança e publicação
+## Legal notice
 
-- Não versione cookies reais, tokens ou headers sensíveis.
-- Prefira arquivo local ignorado pelo Git, como `examples/curl.local.txt`.
-- Revise o conteúdo de `examples/curl.txt` antes de publicar.
-
-## Aviso legal
-
-Use este projeto com responsabilidade e em conformidade com os Termos de Uso do Reclame Aqui, políticas de acesso e legislação aplicável.
+Use this project responsibly and in compliance with Reclame Aqui Terms of Use, access policies, and applicable laws.

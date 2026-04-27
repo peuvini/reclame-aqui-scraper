@@ -8,14 +8,8 @@ param(
     [string[]]$ExtraArgs
 )
 
-$argsList = @("-Company", $Company)
-
-if ($Scan) {
-    $argsList += "-Scan"
-}
-
 if ($ExtraArgs) {
-    $argsList += $ExtraArgs
+    & "$PSScriptRoot\scripts\run.ps1" -Company $Company -Scan:$Scan @ExtraArgs
+} else {
+    & "$PSScriptRoot\scripts\run.ps1" -Company $Company -Scan:$Scan
 }
-
-& "$PSScriptRoot\scripts\run.ps1" @argsList

@@ -8,11 +8,11 @@ def parse_key_value(items: List[str]) -> Dict[str, str]:
     params: Dict[str, str] = {}
     for item in items:
         if "=" not in item:
-            raise ValueError(f"Parametro invalido: '{item}'. Use o formato chave=valor.")
+            raise ValueError(f"Invalid parameter: '{item}'. Use key=value format.")
         key, value = item.split("=", 1)
         key = key.strip()
         if not key:
-            raise ValueError(f"Chave vazia no parametro: '{item}'.")
+            raise ValueError(f"Empty key in parameter: '{item}'.")
         params[key] = value.strip()
     return params
 
@@ -85,14 +85,14 @@ def load_headers_from_curl_file(path: str) -> Tuple[Dict[str, str], str]:
     return headers, url
 
 
-def parse_company_complains_url(url: str) -> Tuple[int, int, Dict[str, str]]:
+def parse_company_complaints_url(url: str) -> Tuple[int, int, Dict[str, str]]:
     if not url:
         return 0, 0, {}
 
     parsed = urlparse(url)
     match = re.search(r"/companyComplains/(\d+)/(\d+)", parsed.path)
-    cursor = int(match.group(1)) if match else 0
-    page_size = int(match.group(2)) if match else 0
+    page_size = int(match.group(1)) if match else 0
+    cursor = int(match.group(2)) if match else 0
 
     query_dict: Dict[str, str] = {}
     raw_qs = parse_qs(parsed.query, keep_blank_values=True)
